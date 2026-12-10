@@ -1,0 +1,44 @@
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: HTTPRouteFilter
+metadata:
+  name: block-public-metrics
+  namespace: karan-trailquest
+spec:
+  directResponse:
+    statusCode: 403
+    contentType: text/plain
+    body:
+      type: Inline
+      inline: "Forbidden"
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: karan-trailquest-https-route
+  namespace: karan-trailquest
+spec:
+  parentRefs:
+    - name: trailquest-gateway
+      namespace: envoy-gateway-system
+      sectionName: https
+  hostnames:
+    - karan-trailquest.duckdns.org
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /metrics
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.envoyproxy.io
+            kind: HTTPRouteFilter
+            name: block-public-metrics
+
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: karan-trailquest-service
+          port: 80

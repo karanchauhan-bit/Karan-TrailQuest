@@ -1,0 +1,23 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: karan-trailquest-http-redirect
+  namespace: karan-trailquest
+spec:
+  parentRefs:
+    - name: trailquest-gateway
+      namespace: envoy-gateway-system
+      sectionName: http
+  hostnames:
+    - karan-trailquest.duckdns.org
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            port: 443
+            statusCode: 301

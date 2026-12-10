@@ -1,0 +1,23 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: karan-trailquest-route
+  namespace: karan-trailquest
+spec:
+  parentRefs:
+    - name: trailquest-gateway
+      namespace: envoy-gateway-system
+      sectionName: http
+  hostnames:
+    - trailquest.ec2
+  rules:
+    - matches:
+        - path:
+            type: Exact
+            value: /health
+        - path:
+            type: Exact
+            value: /ready
+      backendRefs:
+        - name: karan-trailquest-service
+          port: 80
