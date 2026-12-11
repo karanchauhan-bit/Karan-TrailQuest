@@ -1,16 +1,30 @@
 pipeline {
     agent any
 
+    options {
+        skipDefaultCheckout()
+        disableConcurrentBuilds()
+        timestamps()
+    }
+
     environment {
-        IMAGE_REPO = "karan1989/karan-trailquest"
-        IMAGE_TAG = "${BUILD_NUMBER}"
-        K8S_NAMESPACE = "karan-trailquest"
+        IMAGE_REPO = 'karan1989/karan-trailquest'
+        GITOPS_FILE = 'gitops/trailquest/deployment.yaml'
     }
 
     stages {
         stage('Checkout') {
             steps {
                 checkout scm
+
+                script {
+                    env.SOURCE_COMMIT = sh(
+                        script: 'git rev-parse HEAD',
+                        returnStdout: true
+                    ).trim()
+
+                    env.IMAGE_TAG = "git-${env.SOURCE_COMMIT.take(12)}-${env.BUILD_NUMBER}"
+                }
             }
         }
 
@@ -40,10 +54,7 @@ pipeline {
         stage('Build Docker Image') {
             steps {
                 sh '''
-                    docker build \
-                      -t ${IMAGE_REPO}:${IMAGE_TAG} \
-                      -t ${IMAGE_REPO}:latest \
-                      .
+                    docker build -t "${IMAGE_REPO}:${IMAGE_TAG}" .
                 '''
             }
         }
@@ -58,60 +69,93 @@ pipeline {
                     )
                 ]) {
                     sh '''
-                        echo "$DOCKERHUB_PASSWORD" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
-                        docker push ${IMAGE_REPO}:${IMAGE_TAG}
-                        docker push ${IMAGE_REPO}:latest
-                        docker logout
+                        set +x
+                        set -eu
+
+                        export DOCKER_CONFIG="$(mktemp -d)"
+                        trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+
+                        printf '%s' "$DOCKERHUB_PASSWORD" |
+                            docker login -u "$DOCKERHUB_USERNAME" --password-stdin
+
+                        docker push "${IMAGE_REPO}:${IMAGE_TAG}"
                     '''
                 }
             }
         }
 
-        stage('Deploy to Kubernetes') {
+        stage('Update GitOps Manifest') {
             steps {
                 withCredentials([
-                    file(credentialsId: 'mongodb-k8s-secret', variable: 'K8S_SECRET_FILE')
+                    gitUsernamePassword(
+                        credentialsId: 'github-gitops-credentials',
+                        gitToolName: 'Default'
+                    )
                 ]) {
                     sh '''
-                        set -e
-                        cp "$K8S_SECRET_FILE" k8s/secret.yml
-                        chmod 600 k8s/secret.yml
+                        set -eu
 
-                        IMAGE_REPO="${IMAGE_REPO}" \
-                        IMAGE_TAG="${IMAGE_TAG}" \
-                        K8S_NAMESPACE="${K8S_NAMESPACE}" \
-                        bash scripts/deploy.sh
+                        git fetch origin main
 
-                        rm -f k8s/secret.yml
+                        if [ "$(git rev-parse origin/main)" != "$SOURCE_COMMIT" ]; then
+                            echo "ERROR: Main branch changed during build."
+                            exit 1
+                        fi
+
+                        git checkout -B gitops-update "$SOURCE_COMMIT"
+
+                        python3 - <<'PY'
+import os
+import re
+from pathlib import Path
+
+path = Path(os.environ["GITOPS_FILE"])
+repo = os.environ["IMAGE_REPO"]
+tag = os.environ["IMAGE_TAG"]
+
+content = path.read_text()
+pattern = r"(?m)^([ \\t]*image:[ \\t]*)" + re.escape(repo) + r":[^\\s]+[ \\t]*$"
+
+updated, count = re.subn(
+    pattern,
+    lambda m: m.group(1) + repo + ":" + tag,
+    content
+)
+
+if count != 1:
+    raise SystemExit("ERROR: Expected exactly one image reference")
+
+path.write_text(updated)
+PY
+
+                        git diff --check
+                        git diff -- "$GITOPS_FILE"
+
+                        git add "$GITOPS_FILE"
+
+                        git -c user.name="Jenkins CI" \
+                            -c user.email="jenkins@trailquest.local" \
+                            commit -m "chore(gitops): update image to ${IMAGE_TAG} [skip ci]"
+
+                        git push origin HEAD:main
                     '''
                 }
-            }
-        }
-
-        stage('Health Check') {
-            steps {
-                sh '''
-                    set -e
-                    kubectl -n "${K8S_NAMESPACE}" port-forward service/karan-trailquest-service 5000:80 \
-                      > /tmp/karan-trailquest-port-forward.log 2>&1 &
-                    PORT_FORWARD_PID=$!
-                    trap 'kill "$PORT_FORWARD_PID" 2>/dev/null || true' EXIT
-                    sleep 5
-                    APP_URL="http://127.0.0.1:5000/health" bash scripts/health_check.sh
-                '''
             }
         }
     }
 
     post {
         always {
-            sh 'rm -f k8s/secret.yml || true; rm -rf .venv || true'
+            sh 'rm -rf .venv'
         }
+
         success {
-            echo "Karan TrailQuest deployed successfully: ${IMAGE_REPO}:${IMAGE_TAG}"
+            echo "CI successful: ${IMAGE_REPO}:${IMAGE_TAG}"
+            echo 'GitOps manifest updated. Argo CD will handle deployment.'
         }
+
         failure {
-            echo 'Pipeline failed. Check the stage logs above.'
+            echo 'Pipeline failed. Check stage logs.'
         }
     }
 }
