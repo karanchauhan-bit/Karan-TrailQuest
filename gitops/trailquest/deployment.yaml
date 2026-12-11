@@ -27,7 +27,7 @@ spec:
     spec:
       containers:
         - name: karan-trailquest
-          image: karan1989/karan-trailquest:git-d7a45778a867-9
+          image: karan1989/karan-trailquest:git-b83db6266cfc-10
           imagePullPolicy: IfNotPresent
 
           ports:
