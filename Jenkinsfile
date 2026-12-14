@@ -10,6 +10,7 @@ pipeline {
     environment {
         IMAGE_REPO = 'karan1989/karan-trailquest'
         GITOPS_FILE = 'gitops/trailquest/deployment.yaml'
+        EMAIL_TO = 'karannu.15@gmail.com'
     }
 
     stages {
@@ -152,10 +153,60 @@ PY
         success {
             echo "CI successful: ${IMAGE_REPO}:${IMAGE_TAG}"
             echo 'GitOps manifest updated. Argo CD will handle deployment.'
+
+            script {
+                try {
+                    emailext(
+                        to: env.EMAIL_TO,
+                        subject: "SUCCESS | TrailQuest | Build #${env.BUILD_NUMBER}",
+                        body: """
+Project: Karan TrailQuest
+Build Number: ${env.BUILD_NUMBER}
+Status: SUCCESS
+
+Source Commit: ${env.SOURCE_COMMIT}
+Docker Image: ${env.IMAGE_REPO}:${env.IMAGE_TAG}
+
+Application Tests: Passed
+Docker Image Push: Successful
+GitOps Manifest Update: Successful
+
+Deployment: Managed by Argo CD
+
+Build URL: ${env.BUILD_URL}
+"""
+                    )
+                } catch (Exception e) {
+                    echo 'WARNING: Success email notification failed.'
+                }
+            }
         }
 
         failure {
             echo 'Pipeline failed. Check stage logs.'
+
+            script {
+                try {
+                    emailext(
+                        to: env.EMAIL_TO,
+                        subject: "FAILURE | TrailQuest | Build #${env.BUILD_NUMBER}",
+                        body: """
+Project: Karan TrailQuest
+Build Number: ${env.BUILD_NUMBER}
+Status: FAILURE
+
+Source Commit: ${env.SOURCE_COMMIT ?: 'Unavailable'}
+Image Tag: ${env.IMAGE_TAG ?: 'Unavailable'}
+
+Please check Jenkins console logs.
+
+Build URL: ${env.BUILD_URL}
+"""
+                    )
+                } catch (Exception e) {
+                    echo 'WARNING: Failure email notification failed.'
+                }
+            }
         }
     }
 }
