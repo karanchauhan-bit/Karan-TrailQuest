@@ -10,4 +10,3 @@ resources:
   - https-route.yaml
   - http-redirect.yaml
   - servicemonitor.yaml
-  - test-configmap.yaml
