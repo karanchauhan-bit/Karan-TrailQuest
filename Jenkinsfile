@@ -10,7 +10,6 @@ pipeline {
     environment {
         IMAGE_REPO = 'karan1989/karan-trailquest'
         GITOPS_FILE = 'gitops/trailquest/deployment.yaml'
-        EMAIL_TO = 'karannu.15@gmail.com'
     }
 
     stages {
@@ -157,7 +156,7 @@ PY
             script {
                 try {
                     emailext(
-                        to: env.EMAIL_TO,
+                        to: '$DEFAULT_RECIPIENTS',
                         subject: "SUCCESS | TrailQuest | Build #${env.BUILD_NUMBER}",
                         body: """
 Project: Karan TrailQuest
@@ -188,7 +187,7 @@ Build URL: ${env.BUILD_URL}
             script {
                 try {
                     emailext(
-                        to: env.EMAIL_TO,
+                        to: '$DEFAULT_RECIPIENTS',
                         subject: "FAILURE | TrailQuest | Build #${env.BUILD_NUMBER}",
                         body: """
 Project: Karan TrailQuest
