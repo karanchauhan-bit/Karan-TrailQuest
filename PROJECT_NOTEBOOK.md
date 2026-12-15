@@ -1,5 +1,18 @@
 # Karan TrailQuest — Project Notebook
 
+> **Documentation updated: 15 December 2026**
+>
+> Phases 1–26 describe the original application and DevOps setup.
+> Docker Compose, NGINX Ingress, direct Jenkins Kubernetes deployment,
+> manual hostname updates and monitoring port-forwarding are historical.
+> Do not execute the historical deployment commands against the current
+> GitOps cluster.
+>
+> Phases 27 onward document the infrastructure practice, architecture
+> migrations and current GitOps implementation.
+> See README.md for the current architecture.
+
+
 This notebook documents the complete local-to-EC2 DevOps workflow for the Karan TrailQuest application.
 
 The project uses:
@@ -1229,3 +1242,615 @@ CPU target: 10%
 ```
 
 The main DevOps project is complete.
+
+---
+
+# Part II — Infrastructure Management and GitOps Migration
+
+## Phase 27 — Terraform Infrastructure Management
+
+The project was extended to include Infrastructure as Code practice.
+
+Instead of creating replacement infrastructure, existing AWS resources
+were discovered and imported into Terraform.
+
+Implemented:
+
+- AWS provider configuration.
+- Terraform variables and outputs.
+- Existing VPC and subnet data sources.
+- Existing EC2 instance import.
+- Existing Security Group import.
+- Individual Security Group ingress rule imports.
+- Terraform state inspection.
+- Configuration and state reconciliation.
+- Destruction protection for managed resources.
+- No-change Terraform plan verification.
+
+Existing AWS infrastructure was protected throughout the exercise.
+
+### Infrastructure safety policy
+
+- Never destroy the existing live environment.
+- Do not apply plans that modify, replace or delete live resources.
+- Correct configuration or state mismatches before proceeding.
+- Use a separate sandbox for infrastructure creation and destruction.
+- Never commit Terraform state or credentials.
+
+Result: Existing infrastructure successfully brought under Terraform
+management with no-change plans verified.
+
+## Phase 28 — Kubernetes Cluster Migration
+
+Previous cluster: krn-cluster
+
+Current cluster: krn-gitops
+
+A dedicated kind cluster was prepared for the GitOps implementation.
+
+Implemented:
+
+- Separate Kubernetes configuration.
+- Kubernetes node and component verification.
+- Application configuration backup.
+- Monitoring configuration backup.
+- Application migration.
+- Metrics Server configuration.
+- Application readiness verification.
+- Retirement of the previous cluster after migration.
+
+A Linux inotify resource limitation was diagnosed and corrected
+using persistent sysctl configuration.
+
+The current environment uses a single-node Kubernetes cluster
+on AWS EC2.
+
+## Phase 29 — Migration from NGINX Ingress to Gateway API
+
+Previous architecture:
+
+    Browser -> EC2 -> NGINX Ingress -> Service -> Application
+
+Current architecture:
+
+    Browser -> DuckDNS -> HAProxy -> Envoy Gateway
+            -> HTTPRoute -> Service -> Application
+
+The migration introduced:
+
+- Kubernetes Gateway API CRDs.
+- GatewayClass.
+- Envoy Gateway controller.
+- Gateway listeners.
+- HTTPRoute resources.
+- Hostname-based routing.
+- Application-specific routing.
+- Centralized HTTPS termination.
+
+Application routing was verified before retiring the previous
+NGINX-based environment.
+
+NGINX Ingress is not part of the current running architecture.
+
+## Phase 30 — HAProxy Implementation
+
+HAProxy was introduced on the EC2 host to forward incoming
+HTTP and HTTPS traffic to Envoy Gateway.
+
+Implemented:
+
+- TCP forwarding for ports 80 and 443.
+- Envoy Gateway NodePort backend configuration.
+- Local application health and readiness access.
+- HAProxy configuration validation.
+- Automatic backend refresh.
+- Configuration rollback protection.
+
+Automation files:
+
+    /usr/local/sbin/trailquest-haproxy-refresh
+
+Systemd timer:
+
+    trailquest-haproxy-refresh.timer
+
+The refresh mechanism discovers the current kind node address
+and Gateway NodePorts.
+
+Result: Manual HAProxy backend changes are no longer required
+during normal restart recovery.
+
+## Phase 31 — DuckDNS Dynamic DNS Automation
+
+Previously, changing EC2 public IP addresses required manual
+hostname or URL updates.
+
+DuckDNS was introduced to provide stable domain names.
+
+Implemented:
+
+- Application DNS.
+- Argo CD DNS.
+- Grafana DNS.
+- Prometheus DNS.
+- Jenkins DNS.
+- EC2 public IP discovery using IMDSv2.
+- Secure DuckDNS token configuration.
+- Periodic systemd-based DNS updates.
+
+Automation files:
+
+    /usr/local/sbin/duckdns-update.sh
+    /etc/duckdns/duckdns.conf
+
+Systemd timer:
+
+    duckdns-update.timer
+
+The DuckDNS configuration contains private credentials and must
+never be committed to Git.
+
+Result: All five domains automatically update after EC2 stop/start.
+
+## Phase 32 — HTTPS and Certificate Management
+
+The networking architecture was extended with HTTPS.
+
+Implemented:
+
+- cert-manager installation.
+- Let's Encrypt staging ClusterIssuer.
+- Let's Encrypt production ClusterIssuer.
+- Production certificates.
+- Gateway TLS certificate references.
+- HTTPS routing.
+- HTTP-to-HTTPS redirects for the application and Jenkins.
+
+All five HTTPS endpoints were verified successfully.
+
+The certificate renewal schedules are configured and issuers are
+Ready. Actual scheduled automatic renewal remains a future
+verification item.
+
+## Phase 33 — Argo CD Installation and GitOps
+
+Argo CD was installed using Helm.
+
+A dedicated AppProject and Application were configured.
+
+Application:
+
+    karan-trailquest
+
+AppProject:
+
+    trailquest
+
+Git branch:
+
+    main
+
+GitOps configuration:
+
+    gitops/trailquest/
+
+Kustomize organizes the application resources.
+
+Implemented GitOps resources:
+
+- ConfigMap.
+- Deployment.
+- Service.
+- HorizontalPodAutoscaler.
+- HTTPRoute resources.
+- ServiceMonitor.
+
+The real MongoDB Kubernetes Secret remains outside Git.
+
+Argo CD became responsible for application delivery and
+reconciliation.
+
+## Phase 34 — Jenkins Pipeline Migration
+
+Previous pipeline:
+
+    GitHub -> Jenkins -> Docker Hub -> Kubernetes deployment
+
+Current pipeline:
+
+    GitHub -> Jenkins -> Docker Hub -> GitOps commit
+           -> Argo CD -> Kubernetes deployment
+
+Jenkins responsibilities:
+
+1. Checkout application source.
+2. Validate Python syntax.
+3. Install dependencies.
+4. Execute unit tests.
+5. Build the Docker image.
+6. Push the image to Docker Hub.
+7. Update the GitOps Deployment image.
+8. Commit and push the GitOps change.
+
+Image tagging was improved from build-number-only tags to:
+
+    git-<source-commit>-<build-number>
+
+The pipeline also checks for conflicting source changes before
+updating the GitOps manifest.
+
+Jenkins no longer directly deploys application manifests to
+the current Kubernetes cluster.
+
+## Phase 35 — Automatic CI/CD and Build Loop Prevention
+
+Jenkins SCM polling was configured for automatic source builds.
+
+Automatic GitOps commits initially required additional handling
+to prevent Jenkins from triggering unnecessary builds on its
+own deployment updates.
+
+Implemented:
+
+- Jenkins CI commit identity.
+- SCM polling exclusions.
+- Workspace-based polling.
+- Concurrent build protection.
+- GitOps commit identification.
+- Source revision consistency checks.
+
+Result: Application source changes trigger CI, while Jenkins-generated
+GitOps image updates are excluded from unnecessary repeat builds.
+
+Documentation-only change exclusion is a separate verification item.
+
+## Phase 36 — Automatic Sync, Self-Healing and Pruning
+
+Argo CD was initially operated using manual synchronization.
+
+Automatic synchronization was subsequently enabled with:
+
+    prune: true
+    selfHeal: true
+
+Implemented and verified:
+
+- Automatic deployment after Git changes.
+- Automatic correction of configuration drift.
+- Automatic pruning of resources removed from Git.
+- Shared resource protection.
+- Restricted AppProject deployment permissions.
+
+A temporary ConfigMap was used to verify automatic pruning.
+
+The temporary resource was removed from Git and Argo CD
+automatically removed it from Kubernetes.
+
+## Phase 37 — HPA and Argo CD Integration
+
+A potential conflict was identified between GitOps reconciliation
+and Kubernetes autoscaling.
+
+Argo CD was configured to ignore the Deployment replica count:
+
+    /spec/replicas
+
+Synchronization option:
+
+    RespectIgnoreDifferences=true
+
+The Horizontal Pod Autoscaler controls the actual replica count.
+
+Configuration:
+
+- Minimum replicas: 2.
+- Maximum replicas: 5.
+- CPU utilization target: 10%.
+
+The low CPU target is intentional for this learning environment.
+
+Scaling and reconciliation were verified without Argo CD repeatedly
+overwriting the HPA-managed replica count.
+
+## Phase 38 — GitOps Rollback Testing
+
+Application rollback was tested through Git history.
+
+A previous container image was restored using a GitOps commit.
+
+Argo CD automatically reconciled the Deployment to the earlier
+image, and application readiness was verified.
+
+The current application version was subsequently restored.
+
+Result: Git-based rollback successfully verified.
+
+Application rollback does not automatically roll back database
+data or database schema changes.
+
+## Phase 39 — Monitoring Migration
+
+Prometheus and Grafana were configured in the new GitOps cluster
+using kube-prometheus-stack.
+
+Implemented:
+
+- Prometheus Operator.
+- Prometheus.
+- Grafana.
+- Node Exporter.
+- Kube State Metrics.
+- Application ServiceMonitor.
+- Dashboard ConfigMap.
+- Application monitoring dashboard.
+- HPA monitoring dashboard.
+
+The custom dashboards were restored in the new cluster.
+
+Previous monitoring access relied on Kubernetes port-forwarding
+and SSH tunnels.
+
+Current monitoring access uses protected HTTPS routes.
+
+Application metric scraping was verified for both running Pods.
+
+Historical Prometheus data was not migrated. The current
+monitoring stack does not use persistent monitoring volumes.
+
+## Phase 40 — Jenkins Email Notifications
+
+Jenkins email notifications were configured using SMTP and the
+Extended Email Notification plugin.
+
+Implemented:
+
+- Successful build email.
+- Failed build email.
+- Default recipient configuration.
+- Secure Jenkins SMTP credentials.
+- Source commit and image information.
+- Build URL in notification messages.
+
+The personal recipient address was removed from the current
+Jenkinsfile and replaced by the configured default recipients.
+
+Success and intentional failure email tests were completed.
+
+Failure testing used an isolated Jenkins job rather than
+intentionally failing the main application pipeline.
+
+## Phase 41 — Argo CD Email Notifications
+
+The Argo CD notifications controller was configured with:
+
+- Deployment success notifications.
+- Synchronization failure notifications.
+- Application Degraded notifications.
+- Application Healthy notifications.
+
+SMTP credentials are stored in a Kubernetes Secret.
+
+Notification templates, triggers and the Argo CD context URL
+were persisted through Helm values.
+
+Existing SMTP credentials were compared before and after Helm
+configuration upgrades without displaying their values.
+
+Duplicate deployment email prevention uses revision-based
+notification tracking.
+
+Healthy notifications are independent of Git revision changes.
+
+## Phase 42 — Jenkins Permanent HTTPS URL
+
+Jenkins previously used an IP-based build URL.
+
+When EC2 public IP changed, previously generated email links
+could point to the old address.
+
+Implemented:
+
+- Permanent Jenkins DuckDNS hostname.
+- Separate Jenkins TLS certificate.
+- Gateway HTTPS route.
+- HTTP-to-HTTPS redirect.
+- Selectorless Kubernetes Service and EndpointSlice
+  connecting the Gateway to host-based Jenkins.
+- Permanent Jenkins system URL.
+
+Jenkins remained installed directly on the EC2 host.
+
+Email build links were verified using the permanent HTTPS URL.
+
+## Phase 43 — Security and Configuration Review
+
+Implemented security practices:
+
+- Real application Secrets excluded from Git.
+- SMTP credentials excluded from Git.
+- Repository-scoped GitHub authentication.
+- HTTPS access.
+- Protected administration and monitoring interfaces.
+- Public application metrics restriction.
+- Non-root application container.
+- Disabled privilege escalation.
+- Dropped container capabilities.
+- CPU and memory requests and limits.
+- Restricted Argo CD AppProject permissions.
+- Terraform destruction protection.
+
+Existing AWS network rules were deliberately left unchanged.
+
+This is a single-node learning environment, not a hardened
+production infrastructure.
+
+Additional network hardening, persistent monitoring storage,
+high availability and disaster recovery design remain future
+production improvements.
+
+## Phase 44 — Automatic EC2 Restart Recovery
+
+A normal EC2 stop/start cycle was tested.
+
+Automatically recovered:
+
+- Docker.
+- Kubernetes.
+- Jenkins.
+- HAProxy.
+- DuckDNS automation.
+- HAProxy backend refresh.
+- Argo CD.
+- Prometheus.
+- Grafana.
+- HTTPS routing.
+
+All five DNS records automatically updated to the new
+EC2 public IP.
+
+MongoDB Atlas IP allowlisting remains manual by design.
+
+Startup probe failures and temporary Metrics Server
+unavailability were observed during recovery.
+
+The application subsequently became Synced and Healthy.
+Database readiness returned HTTP 200.
+
+The exact cause of the initial probe timeouts was not
+conclusively established.
+
+## Phase 45 — Isolated Failure and Health Recovery Testing
+
+Additional notification tests were performed before
+finalizing project documentation.
+
+### Jenkins failure testing
+
+An isolated Jenkins job intentionally failed.
+
+Result: Failure email successfully received.
+
+### Argo CD synchronization failure testing
+
+A temporary test branch, namespace, AppProject and
+Application were created.
+
+A ResourceQuota intentionally prevented Deployment creation.
+
+Result: Argo CD synchronization failure email received.
+
+### Application health recovery testing
+
+The test Deployment was allowed to synchronize with an
+intentionally unsuccessful readiness probe.
+
+After the Deployment exceeded its progress deadline,
+Argo CD reported Degraded.
+
+Readiness was then restored without changing the Git revision.
+
+Results:
+
+- Degraded condition observed.
+- Degraded notification triggered.
+- Healthy condition recovered.
+- Healthy email successfully received.
+
+The main TrailQuest application remained Synced and Healthy.
+
+Temporary Kubernetes resources, Git branches and Git worktree
+were removed after testing.
+
+## Phase 46 — Final Monitoring Verification
+
+Prometheus successfully scraped both application Pods.
+
+The Grafana Booking Requests panel displayed No data.
+
+Investigation confirmed:
+
+- Application metrics were available.
+- Both Prometheus targets were UP.
+- No matching booking request metric existed in the current
+  application processes.
+
+Prometheus application counters are not historical database totals.
+
+No dummy booking was created and no MongoDB data was modified
+during this investigation.
+
+The booking metric will be verified after a genuine new booking.
+
+---
+
+# Architecture Migration Summary
+
+| Historical implementation | Current implementation |
+|---|---|
+| Docker Compose runtime | Kubernetes application runtime |
+| Original kind cluster | Dedicated GitOps kind cluster |
+| NGINX Ingress | Gateway API and Envoy Gateway |
+| Manual hostname updates | DuckDNS automation |
+| HTTP access | HTTPS access |
+| Manual proxy backend updates | Automated HAProxy refresh |
+| Jenkins direct deployment | Jenkins CI and Argo CD delivery |
+| Build-number-only image tags | Source commit and build number |
+| Manual Argo CD sync | Automatic synchronization |
+| Manual drift correction | Self-healing |
+| Manual resource removal | Automatic pruning |
+| Monitoring port-forwarding | Protected HTTPS routes |
+| IP-based Jenkins URL | Permanent Jenkins HTTPS URL |
+| Manual health inspection | Automated email notifications |
+
+# Current Verified Platform
+
+Snapshot: 15 December 2026.
+
+| Component | Version or configuration |
+|---|---|
+| Kubernetes | v1.36.4 |
+| Helm | v4.3.3 |
+| Argo CD | v3.6.4 |
+| Argo CD Helm chart | 10.20.6 |
+| Envoy Gateway | v1.10.0 |
+| cert-manager | v1.21.3 |
+| kube-prometheus-stack | 94.5.0 |
+| Prometheus Operator | v0.95.2 |
+| Application replicas | 2 |
+| HPA range | 2–5 |
+| HPA CPU target | 10% |
+| Jenkins verified application build | 13 |
+
+# Current Project Status
+
+Completed and verified:
+
+- Terraform import and no-change plans.
+- Container build and registry publishing.
+- Kubernetes deployment and readiness.
+- GitOps automation.
+- Self-healing and pruning.
+- Git-based rollback.
+- Monitoring and autoscaling.
+- HTTPS and dynamic DNS.
+- Jenkins success and failure notifications.
+- Argo CD deployment and failure notifications.
+- Application health recovery notifications.
+- Automatic EC2 restart recovery.
+
+Remaining verification:
+
+- Actual scheduled TLS certificate renewal.
+- Booking metric after a genuine new booking.
+- Documentation-only CI exclusion.
+- Final cleanup and post-cleanup verification.
+
+Intentionally skipped:
+
+- MongoDB Atlas IP automation.
+- Changes to the existing AWS Security Group.
+- Live infrastructure creation or destruction.
+
+Current architecture documentation is maintained in README.md.
+
+Detailed technical references will be maintained in docs/.
