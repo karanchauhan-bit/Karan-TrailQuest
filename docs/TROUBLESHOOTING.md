@@ -41,3 +41,15 @@ Inspect delivery errors separately.
 Diagnose before restarting or modifying components.
 
 Never expose credentials in diagnostic output.
+
+## SCM polling configuration changes
+
+Jenkins Pipeline polling uses SCM configuration recorded
+by the previous build.
+
+After adding documentation path exclusions, the first
+documentation commit triggered Build #14 because the
+previous build retained the older polling configuration.
+
+Build #14 recorded the updated exclusion settings.
+Subsequent documentation-only changes require verification.
