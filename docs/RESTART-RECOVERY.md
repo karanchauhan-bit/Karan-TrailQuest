@@ -42,7 +42,7 @@ Verify all five DNS records and HTTPS endpoints.
 
 ## Tested result
 
-EC2 stop/start recovery passed on 15 December 2026.
+EC2 stop/start recovery passed on 15 and 16 December 2026.
 
 DNS records updated automatically.
 

@@ -509,8 +509,6 @@ application.
 
 - Observe actual automatic TLS certificate renewal.
 - Verify the booking metric after a new genuine booking.
-- Complete documentation-only CI exclusion testing.
-- Complete final cleanup and post-cleanup verification.
 
 ## Documentation
 
@@ -549,3 +547,22 @@ Focus areas:
 - Argo CD
 - Monitoring and Observability
 - Infrastructure Automation
+
+## Final End-to-End Verification
+
+Project cleanup and functional testing completed on 16 December 2026.
+
+- Automatic Jenkins CI and GitOps deployment verified.
+- Documentation-only CI exclusion verified.
+- All five HTTPS websites verified through the browser.
+- EC2 restart recovery and automatic DNS updates verified.
+- Actual booking submission returned HTTP 201.
+- MongoDB stored record independently verified.
+- Prometheus booking counter and Grafana dashboard verified.
+- HPA automatic scale-up and scale-down verified.
+- Configuration recovery backups created and checksums verified.
+
+See [Final Verification and Recovery Guide](docs/FINAL-VERIFICATION.md).
+
+Actual scheduled certificate renewal and full disaster-recovery
+restoration remain future verification tasks.

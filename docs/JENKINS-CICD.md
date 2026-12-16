@@ -41,4 +41,4 @@ sudo journalctl -u jenkins --since today -n 30
 
 Both success and failure email delivery were verified.
 
-Documentation-only build exclusion remains a separate test.
+Documentation-only build exclusion was successfully verified on 15 December 2026.

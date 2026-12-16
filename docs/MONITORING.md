@@ -48,6 +48,8 @@ sum(
 
 No data is expected when no matching booking metric exists.
 
+On 16 December 2026, an actual test booking returned HTTP 201, Prometheus reported one successful booking request, and the Grafana Booking Requests panel displayed 1. The MongoDB record was independently verified.
+
 Prometheus counters do not represent historical MongoDB bookings.
 
 Both application scrape targets were verified as UP.

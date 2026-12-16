@@ -52,4 +52,4 @@ documentation commit triggered Build #14 because the
 previous build retained the older polling configuration.
 
 Build #14 recorded the updated exclusion settings.
-Subsequent documentation-only changes require verification.
+Subsequent documentation-only changes were successfully ignored by Jenkins. Both SCM workspaces reported no changes.
